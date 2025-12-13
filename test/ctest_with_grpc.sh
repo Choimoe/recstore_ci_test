@@ -37,6 +37,21 @@ else
     echo "recstore_config.json not found at ${CONFIG_JSON_PATH}; skipping capacity update."
 fi
 
+KV_PATH="$(python3 - <<'PY'
+import json, os
+root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+path = os.path.join(root, 'recstore_config.json')
+try:
+    with open(path, 'r', encoding='utf-8') as f:
+        data = json.load(f)
+    print(data.get('cache_ps', {}).get('base_kv_config', {}).get('path', '/tmp/recstore_data'))
+except Exception:
+    print('/tmp/recstore_data')
+PY
+)"
+mkdir -p "${KV_PATH}" || true
+echo "Ensured KV path exists: ${KV_PATH}"
+
 export LD_LIBRARY_PATH="${REPO_ROOT}/build/lib:${LD_LIBRARY_PATH:-}"
 export PYTHONPATH="${PY_PKG_ROOT}:${PYTHONPATH:-}"
 
@@ -72,14 +87,27 @@ trap cleanup EXIT
 # Wait for server ready signal
 READY_TIMEOUT=1200
 echo "Waiting for grpc_ps_server to be ready..."
-if timeout ${READY_TIMEOUT} bash -c "until grep -q 'listening on' '${SERVER_LOG}'; do sleep 1; done"; then
-    echo "grpc_ps_server is ready. Running ctest --verbose"
-else
-    echo "grpc_ps_server did not report 'listening on' within ${READY_TIMEOUT}s"
-    echo "==== grpc_ps_server log ===="
-    cat "${SERVER_LOG}"
-    exit 1
-fi
+START_TS=$(date +%s)
+while true; do
+    if grep -q 'listening on' "${SERVER_LOG}"; then
+        echo "grpc_ps_server is ready. Running ctest --verbose"
+        break
+    fi
+    if ! kill -0 ${SERVER_PID} >/dev/null 2>&1; then
+        echo "grpc_ps_server exited before readiness signal."
+        echo "==== grpc_ps_server log ===="
+        cat "${SERVER_LOG}"
+        exit 1
+    fi
+    NOW_TS=$(date +%s)
+    if (( NOW_TS - START_TS >= READY_TIMEOUT )); then
+        echo "grpc_ps_server did not report 'listening on' within ${READY_TIMEOUT}s"
+        echo "==== grpc_ps_server log ===="
+        cat "${SERVER_LOG}"
+        exit 1
+    fi
+    sleep 1
+done
 echo "==== grpc_ps_server log ===="
 cat "${SERVER_LOG}"
 
