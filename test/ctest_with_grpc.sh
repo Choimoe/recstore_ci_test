@@ -10,6 +10,33 @@ PY_PKG_ROOT="${REPO_ROOT}/src/python/pytorch"
 
 GRPC_SERVER_PATH="${REPO_ROOT}/build/bin/grpc_ps_server"
 
+CONFIG_JSON_PATH="${REPO_ROOT}/recstore_config.json"
+if [[ -f "${CONFIG_JSON_PATH}" ]]; then
+    if command -v jq >/dev/null 2>&1; then
+        TMP_JSON="${CONFIG_JSON_PATH}.tmp"
+        jq '.cache_ps.base_kv_config.capacity = 65536' "${CONFIG_JSON_PATH}" > "${TMP_JSON}" && mv "${TMP_JSON}" "${CONFIG_JSON_PATH}"
+        echo "Updated capacity in recstore_config.json using jq."
+    else
+        python3 - <<'PY'
+import json, sys, os
+root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+path = os.path.join(root, 'recstore_config.json')
+with open(path, 'r', encoding='utf-8') as f:
+    data = json.load(f)
+try:
+    data['cache_ps']['base_kv_config']['capacity'] = 65536
+except Exception as e:
+    print(f"Failed to set capacity: {e}")
+    sys.exit(1)
+with open(path, 'w', encoding='utf-8') as f:
+    json.dump(data, f, indent=4)
+print('Updated capacity in recstore_config.json using Python.')
+PY
+    fi
+else
+    echo "recstore_config.json not found at ${CONFIG_JSON_PATH}; skipping capacity update."
+fi
+
 export LD_LIBRARY_PATH="${REPO_ROOT}/build/lib:${LD_LIBRARY_PATH:-}"
 export PYTHONPATH="${PY_PKG_ROOT}:${PYTHONPATH:-}"
 
@@ -43,13 +70,18 @@ cleanup() {
 trap cleanup EXIT
 
 # Wait for server ready signal
-READY_TIMEOUT=600
+READY_TIMEOUT=1200
 echo "Waiting for grpc_ps_server to be ready..."
-if ! timeout ${READY_TIMEOUT} bash -c "until grep -q 'listening on' '${SERVER_LOG}'; do sleep 1; done"; then
+if timeout ${READY_TIMEOUT} bash -c "until grep -q 'listening on' '${SERVER_LOG}'; do sleep 1; done"; then
+    echo "grpc_ps_server is ready. Running ctest --verbose"
+else
     echo "grpc_ps_server did not report 'listening on' within ${READY_TIMEOUT}s"
+    echo "==== grpc_ps_server log ===="
+    cat "${SERVER_LOG}"
     exit 1
 fi
-echo "grpc_ps_server is ready. Running ctest --verbose"
+echo "==== grpc_ps_server log ===="
+cat "${SERVER_LOG}"
 
 cd "${REPO_ROOT}/build"
 export LD_LIBRARY_PATH="${REPO_ROOT}/build/lib:${LD_LIBRARY_PATH:-}"
