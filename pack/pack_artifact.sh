@@ -90,7 +90,36 @@ for artifact in "$@"; do
   esac
 done
 
-# Add basic README inside package
+# Inject RPATH
+inject_rpath() {
+  local target="$1"
+  local origin_rpath="$2"
+  if command -v patchelf >/dev/null 2>&1; then
+    patchelf --set-rpath "$origin_rpath" "$target" || true
+  else
+    echo "patchelf not available; skip rpath injection for $target" >&2
+  fi
+}
+
+# For executables: $ORIGIN/../deps/lib:$ORIGIN/../lib
+# For shared libs: $ORIGIN/../deps/lib:$ORIGIN
+if command -v file >/dev/null 2>&1; then
+  for f in "${BIN_DIR}"/*; do
+    [[ -f "$f" ]] || continue
+    if file -Lb "$f" | grep -q "ELF"; then
+      inject_rpath "$f" "\$ORIGIN/../deps/lib:\$ORIGIN/../lib"
+    fi
+  done
+  for f in "${LIB_DIR}"/*; do
+    [[ -f "$f" ]] || continue
+    if file -Lb "$f" | grep -q "ELF"; then
+      inject_rpath "$f" "\$ORIGIN/../deps/lib:\$ORIGIN"
+    fi
+  done
+else
+  echo "file command not available; cannot detect ELF for rpath injection" >&2
+fi
+
 cat > "${PACKAGE_ROOT}/README.txt" <<EOF
 This package contains selected RecStore binaries and/or shared libraries
 and their runtime dependencies as resolved by ldd on the build host.
@@ -104,7 +133,6 @@ Structure:
 Note: System loader (ld-linux) and linux-vdso are not included.
 EOF
 
-# Create tarball; ensure deterministic ownership
 tar -C "${WORK_DIR}" --numeric-owner --owner=0 --group=0 -czf "${OUTPUT_TAR}" package
 
 echo "Packed artifacts to ${OUTPUT_TAR}"
