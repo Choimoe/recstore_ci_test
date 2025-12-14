@@ -13,7 +13,7 @@ if [[ -f "${CONFIG_JSON_PATH}" ]]; then
             | .distributed_client.max_keys_per_request = 32
             | .cache_ps.base_kv_config.value_type = "DRAM"
             | .cache_ps.base_kv_config.index_type = "DRAM"
-            | .cache_ps.base_kv_config.type = "SSD"
+            | .cache_ps.base_kv_config.type = "DRAM"
             | .cache_ps.base_kv_config.queue_size = 1024' "${CONFIG_JSON_PATH}" > "${TMP_JSON}" && mv "${TMP_JSON}" "${CONFIG_JSON_PATH}"
         echo "Updated config fields in recstore_config.json using jq."
     else
@@ -30,7 +30,7 @@ try:
     data['distributed_client']['max_keys_per_request'] = 32
     data['cache_ps']['base_kv_config']['value_type'] = "DRAM"
     data['cache_ps']['base_kv_config']['index_type'] = "DRAM"
-    data['cache_ps']['base_kv_config']['type'] = "SSD"
+    data['cache_ps']['base_kv_config']['type'] = "DRAM"
     data['cache_ps']['base_kv_config']['queue_size'] = 1024
 except Exception as e:
     print(f"Failed to set capacity: {e}")
