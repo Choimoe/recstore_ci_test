@@ -36,10 +36,24 @@ copy_unique() {
   local base
   base="$(basename "$src")"
   if [[ -f "${dest_dir}/${base}" ]]; then
-    # Already copied
     return 0
   fi
-  cp -a "$src" "${dest_dir}/"
+  if [[ -L "$src" ]]; then
+    local target
+    target="$(readlink -f "$src")"
+    if [[ -f "$target" ]]; then
+      local tbase
+      tbase="$(basename "$target")"
+      if [[ ! -f "${dest_dir}/${tbase}" ]]; then
+        cp -a "$target" "${dest_dir}/"
+      fi
+      ln -sf "$tbase" "${dest_dir}/${base}"
+    else
+      cp -L "$src" "${dest_dir}/"
+    fi
+  else
+    cp -a "$src" "${dest_dir}/"
+  fi
 }
 
 parse_ldd_and_copy_deps() {

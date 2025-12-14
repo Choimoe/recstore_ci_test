@@ -35,6 +35,8 @@ def preflight(bin_path: str, inject_rpath: bool):
         else:
             print("patchelf not available; skipping rpath injection")
 
+    return res.stdout
+
 def main():
     ap = argparse.ArgumentParser(description="Generic runner for packed RecStore artifacts")
     ap.add_argument("package_root", help="Root directory of extracted package")
@@ -65,7 +67,32 @@ def main():
         except Exception:
             pass
 
-    preflight(bin_path, inject_rpath=args.inject_rpath)
+    ldd_out = preflight(bin_path, inject_rpath=args.inject_rpath)
+
+    not_found = []
+    for line in ldd_out.splitlines():
+        if "=> not found" in line:
+            name = line.split()[0]
+            not_found.append(name)
+    if not_found:
+        deps_dir = os.path.join(pkg_root, "deps", "lib")
+        if os.path.isdir(deps_dir):
+            for name in not_found:
+                prefix = name.split('.so')[0]
+                try:
+                    candidates = [f for f in os.listdir(deps_dir) if f.startswith(prefix) and f.endswith(tuple([".so", ".so.1", ".so.2", ".so.25", ".so.25.2"]))]
+                    if candidates:
+                        target = sorted(candidates, key=len, reverse=True)[0]
+                        link_path = os.path.join(deps_dir, name)
+                        target_rel = target
+                        if not os.path.exists(link_path):
+                            os.symlink(target_rel, link_path)
+                            print(f"Created symlink {name} -> {target_rel}")
+                except Exception:
+                    pass
+        # Re-run ldd to show updated resolution
+        print("Reflight ldd after symlink fixes:")
+        print(run_cmd(["ldd", bin_path]).stdout)
 
     print(f"Starting {bin_path} ... (log: {log_file})")
     with open(log_file, "w", encoding="utf-8") as lf:
