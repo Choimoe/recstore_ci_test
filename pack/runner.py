@@ -45,6 +45,7 @@ def main():
     ap.add_argument("--timeout", type=int, default=180, help="Timeout seconds for readiness")
     ap.add_argument("--log", default=None, help="Log file path (default: <pkg_root>/../logs/run.log)")
     ap.add_argument("--inject-rpath", action="store_true", help="Attempt rpath injection if deps unresolved")
+    ap.add_argument("--keep-alive", action="store_true", help="Leave process running after readiness (caller stops it)")
     args = ap.parse_args()
 
     pkg_root = os.path.abspath(args.package_root)
@@ -135,16 +136,20 @@ def main():
 
             time.sleep(1)
     finally:
-        try:
-            proc.terminate()
-            proc.wait(timeout=5)
-        except Exception:
+        if not args.keep_alive:
             try:
-                proc.kill()
+                proc.terminate()
+                proc.wait(timeout=5)
             except Exception:
-                pass
+                try:
+                    proc.kill()
+                except Exception:
+                    pass
 
-    print("Run completed successfully.")
+    if args.keep_alive:
+        print("Process left running (keep-alive). Caller is responsible for stopping it.")
+    else:
+        print("Run completed successfully.")
 
 if __name__ == "__main__":
     main()
