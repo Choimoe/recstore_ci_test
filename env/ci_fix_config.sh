@@ -7,7 +7,12 @@ CONFIG_JSON_PATH="${REPO_ROOT}/recstore_config.json"
 if [[ -f "${CONFIG_JSON_PATH}" ]]; then
     if command -v jq >/dev/null 2>&1; then
         TMP_JSON="${CONFIG_JSON_PATH}.tmp"
-        jq '.cache_ps.base_kv_config.capacity = 512 | .cache_ps.max_batch_keys_size = 128 | .cache_ps.num_threads = 4 | .distributed_client.max_keys_per_request = 32' "${CONFIG_JSON_PATH}" > "${TMP_JSON}" && mv "${TMP_JSON}" "${CONFIG_JSON_PATH}"
+        jq '.cache_ps.base_kv_config.capacity = 512
+            | .cache_ps.max_batch_keys_size = 128
+            | .cache_ps.num_threads = 4
+            | .distributed_client.max_keys_per_request = 32
+            | .cache_ps.base_kv_config.value_type = "SSD"
+            | .cache_ps.base_kv_config.index_type = "SSD"' "${CONFIG_JSON_PATH}" > "${TMP_JSON}" && mv "${TMP_JSON}" "${CONFIG_JSON_PATH}"
         echo "Updated config fields in recstore_config.json using jq."
     else
         python3 - <<'PY'
@@ -21,6 +26,8 @@ try:
     data['cache_ps']['max_batch_keys_size'] = 128
     data['cache_ps']['num_threads'] = 4
     data['distributed_client']['max_keys_per_request'] = 32
+    data['cache_ps']['base_kv_config']['value_type'] = "SSD"
+    data['cache_ps']['base_kv_config']['index_type'] = "SSD"
 except Exception as e:
     print(f"Failed to set capacity: {e}")
     sys.exit(1)
