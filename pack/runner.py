@@ -53,9 +53,11 @@ def main():
         print(f"Binary not found or not executable: {bin_path}", file=sys.stderr)
         sys.exit(1)
 
-    log_dir = os.path.abspath(os.path.join(pkg_root, "..", "logs"))
-    os.makedirs(log_dir, exist_ok=True)
-    log_file = args.log or os.path.join(log_dir, "run.log")
+    default_log_dir = os.path.abspath(os.path.join(pkg_root, "..", "logs"))
+    os.makedirs(default_log_dir, exist_ok=True)
+    log_file = args.log or os.path.join(default_log_dir, "run.log")
+    log_parent = os.path.abspath(os.path.dirname(log_file))
+    os.makedirs(log_parent, exist_ok=True)
 
     ensure_env(pkg_root)
     deps_dir = os.path.join(pkg_root, "deps", "lib")
