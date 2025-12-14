@@ -44,20 +44,28 @@ copy_unique() {
 
 parse_ldd_and_copy_deps() {
   local target="$1"
-  echo "\n[ldd] ${target}" >> "${MANIFEST}"
-  # ldd output varies; parse paths after '=>' and standalone absolute paths
-  ldd "$target" | tee -a "${MANIFEST}" | awk '{ for(i=1;i<=NF;i++){ if ($i ~ /^\//) print $i; } }' |
-    while read -r dep; do
-      # Skip linux-vdso and non-existing
-      if [[ "$dep" == *linux-vdso* ]]; then continue; fi
+  echo "\n[lddtree] ${target}" >> "${MANIFEST}"
+  local listed=0
+  if command -v lddtree >/dev/null 2>&1; then
+    lddtree -l "$target" | tee -a "${MANIFEST}" | while read -r dep; do
+      listed=1
+      [[ -z "$dep" ]] && continue
       if [[ ! -f "$dep" ]]; then continue; fi
       copy_unique "$dep" "${DEPS_DIR}"
     done
+  else
+    echo "lddtree not available; falling back to ldd parsing" >> "${MANIFEST}"
+    ldd "$target" | tee -a "${MANIFEST}" | awk '{ for(i=1;i<=NF;i++){ if ($i ~ /^\//) print $i; } }' | while read -r dep; do
+      [[ -z "$dep" ]] && continue
+      if [[ ! -f "$dep" ]]; then continue; fi
+      copy_unique "$dep" "${DEPS_DIR}"
+    done
+  fi
 }
 
 detect_type() {
   local path="$1"
-  # Use file(1) to detect ELF type
+  # detect ELF type
   local info
   info="$(file -Lb "$path" || true)"
   if [[ "$info" == *"ELF"* && "$info" == *"executable"* ]]; then
@@ -129,6 +137,10 @@ Structure:
 - lib/: shared libraries (.so)
 - deps/lib/: copied shared library dependencies from ldd
 - manifest.txt: ldd outputs and timestamp
+
+Additionally, when available, dependencies are resolved via lddtree (pax-utils)
+and recorded here. For each packaged target, the lddtree listing is appended
+to manifest.txt for diagnostic purposes.
 
 Note: System loader (ld-linux) and linux-vdso are not included.
 EOF
